@@ -1,0 +1,28 @@
+max-lives: 3          # lives every player starts with, and the most they can have
+life-cost: 5          # netherite ingots the Live Block takes for one life
+combat-seconds: 30    # being hit by another PLAYER blocks grave teleports for this long
+
+ban-message:
+  - "&c&lYou have gotten banned from the Hardrock SMP"
+  - "&cReason: &fLost All Lives"
+  - "&7To get unbanned, Somebody has to put a netherite ingot in your grave."
+  - "&9Discord: &bhttps://discord.gg/wgEpDJVnk3"
+
+# Text on the grave sign (max 4 lines)
+grave-sign:
+  - "R.I.P"
+  - "Put a netherite"
+  - "ingot in the"
+  - "obsidian to revive"
+
+messages:
+  combat: "&cYou are in combat!"
+  life-lost: "&cYou lost a life! You have &f%lives% &clives left."
+  lives-status: "&aYou have &f%lives%&a/&f%max% &alives."
+  revived: "&aYou have successfully revived a player!"
+  welcome-back: "&aYou were revived! You start with &f1 &alife and no items."
+  live-prompt: "&6Put in &f%cost% &6netherite ingots to gain one life. Max lives is %max%"
+  life-gained: "&aYou gained a life! You now have &f%lives%&a/&f%max% &alives."
+  max-lives: "&cYou already have the max of %max% lives!"
+  no-grave: "&cThat grave no longer exists."
+  no-graves: "&7No graves yet"

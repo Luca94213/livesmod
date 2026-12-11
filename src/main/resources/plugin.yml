@@ -1,0 +1,24 @@
+name: HardrockSMP
+version: '${project.version}'
+main: dev.hardrocksmp.HardrockSMP
+api-version: '26.3'
+description: Lives, graves and the Live Block for Hardrock SMP
+commands:
+  grave:
+    description: Open the list of graves
+    usage: /grave
+    permission: hardrock.grave
+  lives:
+    description: Show your lives (admins can also set lives / unban)
+    usage: /lives [set <player> <n> | unban <player>]
+  liveblock:
+    description: Give a Live Block (admin)
+    usage: /liveblock give <player> [amount]
+    permission: hardrock.admin
+permissions:
+  hardrock.grave:
+    description: Allows /grave
+    default: true
+  hardrock.admin:
+    description: Admin commands
+    default: op
