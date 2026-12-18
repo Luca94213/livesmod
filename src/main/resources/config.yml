@@ -1,5 +1,5 @@
 max-lives: 3          # lives every player starts with, and the most they can have
-life-cost: 5          # netherite ingots the Live Block takes for one life
+life-cost: 3          # netherite ingots the Live Block takes for one life
 combat-seconds: 30    # being hit by another PLAYER blocks grave teleports for this long
 
 ban-message:
@@ -26,3 +26,4 @@ messages:
   max-lives: "&cYou already have the max of %max% lives!"
   no-grave: "&cThat grave no longer exists."
   no-graves: "&7No graves yet"
+  no-bounties: "&cNo bounties yet."
