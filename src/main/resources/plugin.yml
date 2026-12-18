@@ -8,6 +8,13 @@ commands:
     description: Open the list of graves
     usage: /grave
     permission: hardrock.grave
+  bounty:
+    description: See bounties or put a reward on a player
+    usage: /bounty [set <player> | cancel <player>]
+  leaderboards:
+    description: Top players banned and revived
+    usage: /leaderboards
+    aliases: [leaderboard, lb]
   lives:
     description: Show your lives (admins can also set lives / unban)
     usage: /lives [set <player> <n> | unban <player>]
