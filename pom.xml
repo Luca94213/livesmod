@@ -7,8 +7,6 @@
     <groupId>dev.hardrocksmp</groupId>
     <artifactId>HardrockSMP</artifactId>
     <version>1.0.0</version>
-    <name>HardrockSMP</name>
-    <description>Lives, graves, and revival mechanics for the Hardrock SMP Minecraft server.</description>
     <packaging>jar</packaging>
 
     <properties>
@@ -46,11 +44,6 @@
             </resource>
         </resources>
         <plugins>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-clean-plugin</artifactId>
-                <version>3.4.1</version>
-            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
