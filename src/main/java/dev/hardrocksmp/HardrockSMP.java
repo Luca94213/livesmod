@@ -42,7 +42,7 @@ public final class HardrockSMP extends JavaPlugin implements CommandExecutor {
         pm.registerEvents(new BlockListener(this, data, graves), this);
         pm.registerEvents(new GuiListener(this, data, graves), this);
 
-        for (String name : List.of("grave", "lives", "liveblock")) {
+        for (String name : List.of("grave", "lives", "liveblock", "leaderboards", "bounty")) {
             PluginCommand pc = getCommand(name);
             if (pc != null) pc.setExecutor(this);
         }
@@ -71,7 +71,7 @@ public final class HardrockSMP extends JavaPlugin implements CommandExecutor {
     }
 
     public int lifeCost() {
-        return getConfig().getInt("life-cost", 5);
+        return getConfig().getInt("life-cost", 3);
     }
 
     public Component banComponent() {
@@ -118,6 +118,8 @@ public final class HardrockSMP extends JavaPlugin implements CommandExecutor {
             case "grave" -> grave(sender);
             case "lives" -> lives(sender, args);
             case "liveblock" -> liveblock(sender, args);
+            case "leaderboards" -> leaderboards(sender);
+            case "bounty" -> bounty(sender, args);
             default -> {
             }
         }
@@ -132,6 +134,76 @@ public final class HardrockSMP extends JavaPlugin implements CommandExecutor {
         List<Grave> list = new ArrayList<>(data.graves.values());
         list.sort((a, b) -> Long.compare(b.time(), a.time())); // newest first
         p.openInventory(new ListGui(this, list, 0).getInventory());
+    }
+
+    /** Puts an item in the inventory, dropping it at their feet if full. */
+    public void give(Player p, ItemStack item) {
+        for (ItemStack extra : p.getInventory().addItem(item).values()) {
+            p.getWorld().dropItemNaturally(p.getLocation(), extra);
+        }
+    }
+
+    private void bounty(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player p)) {
+            sender.sendMessage("Only players can use /bounty.");
+            return;
+        }
+        if (args.length == 0) {
+            if (data.bounties.isEmpty()) {
+                p.sendMessage(msg("no-bounties"));
+                return;
+            }
+            p.openInventory(new BountyListGui(data).getInventory());
+            return;
+        }
+
+        boolean set = args[0].equalsIgnoreCase("set");
+        boolean cancel = args[0].equalsIgnoreCase("cancel");
+        if ((!set && !cancel) || args.length < 2) {
+            p.sendMessage(Component.text("Usage: /bounty | /bounty set <player> | /bounty cancel <player>",
+                    NamedTextColor.RED));
+            return;
+        }
+
+        Player online = Bukkit.getPlayerExact(args[1]);
+        OfflinePlayer target = online != null ? online : lookup(args[1]);
+        if (online == null && !target.hasPlayedBefore()) {
+            p.sendMessage(Component.text("That player has never joined.", NamedTextColor.RED));
+            return;
+        }
+        UUID id = target.getUniqueId();
+        String name = target.getName() != null ? target.getName() : args[1];
+
+        if (cancel) {
+            List<BountyEntry> back = data.cancelBounties(id, p.getUniqueId());
+            if (back.isEmpty()) {
+                p.sendMessage(Component.text("You don't have a bounty on " + name + ".", NamedTextColor.RED));
+                return;
+            }
+            for (BountyEntry b : back) give(p, b.item());
+            data.save();
+            p.sendMessage(Component.text("Bounty on " + name + " cancelled. You got your items back.",
+                    NamedTextColor.GREEN));
+            return;
+        }
+
+        if (id.equals(p.getUniqueId())) {
+            p.sendMessage(Component.text("You can't put a bounty on yourself.", NamedTextColor.RED));
+            return;
+        }
+        if (data.banned.contains(id)) {
+            p.sendMessage(Component.text(name + " is already banned.", NamedTextColor.RED));
+            return;
+        }
+        p.openInventory(new BountySetGui(id, name).getInventory());
+    }
+
+    private void leaderboards(CommandSender sender) {
+        if (!(sender instanceof Player p)) {
+            sender.sendMessage("Only players can use /leaderboards.");
+            return;
+        }
+        p.openInventory(new LeaderboardGui(data, LeaderboardGui.Mode.MENU).getInventory());
     }
 
     private void lives(CommandSender sender, String[] args) {
