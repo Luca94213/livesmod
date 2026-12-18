@@ -3,6 +3,7 @@ package dev.hardrocksmp;
 import org.bukkit.block.Block;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
@@ -11,6 +12,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -28,6 +30,14 @@ public final class Data {
     public final Set<UUID> pendingRevive = ConcurrentHashMap.newKeySet();
     public final Map<UUID, Grave> graves = new LinkedHashMap<>();
     public final Set<String> liveBlocks = new HashSet<>();
+
+    // leaderboard stats
+    private final Map<UUID, Integer> bansCount = new HashMap<>();
+    private final Map<UUID, Integer> revivesCount = new HashMap<>();
+    private final Map<UUID, String> names = new HashMap<>();
+
+    // bounties: hunted player -> rewards
+    public final Map<UUID, List<BountyEntry>> bounties = new LinkedHashMap<>();
     private final Map<String, UUID> graveBlocks = new HashMap<>();
 
     public Data(JavaPlugin plugin) {
@@ -90,6 +100,55 @@ public final class Data {
         return owner == null ? null : graves.get(owner);
     }
 
+    // ------------------------------------------------------- leaderboards
+
+    public void addBan(UUID id, String name) {
+        bansCount.merge(id, 1, Integer::sum);
+        names.put(id, name);
+    }
+
+    public void addRevive(UUID id, String name) {
+        revivesCount.merge(id, 1, Integer::sum);
+        names.put(id, name);
+    }
+
+    public String nameOf(UUID id) {
+        return names.getOrDefault(id, "?");
+    }
+
+    // ------------------------------------------------------- bounties
+
+    public void addBounty(UUID target, String targetName, BountyEntry entry) {
+        bounties.computeIfAbsent(target, k -> new ArrayList<>()).add(entry);
+        names.put(target, targetName);
+    }
+
+    /** Removes and returns every reward on this player. */
+    public List<BountyEntry> takeBounties(UUID target) {
+        List<BountyEntry> list = bounties.remove(target);
+        return list == null ? List.of() : list;
+    }
+
+    /** Removes and returns the rewards one placer put on a target. */
+    public List<BountyEntry> cancelBounties(UUID target, UUID placer) {
+        List<BountyEntry> list = bounties.get(target);
+        if (list == null) return List.of();
+        List<BountyEntry> mine = list.stream().filter(b -> b.placerId().equals(placer)).toList();
+        list.removeIf(b -> b.placerId().equals(placer));
+        if (list.isEmpty()) bounties.remove(target);
+        return mine;
+    }
+
+    /** Highest counts first. */
+    public List<Map.Entry<UUID, Integer>> top(boolean banned, int n) {
+        Map<UUID, Integer> src = banned ? bansCount : revivesCount;
+        return src.entrySet().stream()
+                .filter(en -> en.getValue() > 0)
+                .sorted((a, b) -> Integer.compare(b.getValue(), a.getValue()))
+                .limit(n)
+                .toList();
+    }
+
     // ------------------------------------------------------- persistence
 
     public void load() {
@@ -132,6 +191,48 @@ public final class Data {
             }
         }
         liveBlocks.addAll(y.getStringList("live-blocks"));
+
+        ConfigurationSection bs = y.getConfigurationSection("bounties");
+        if (bs != null) {
+            for (String k : bs.getKeys(false)) {
+                try {
+                    UUID target = UUID.fromString(k);
+                    List<String> ids = bs.getStringList(k + ".placer-ids");
+                    List<String> who = bs.getStringList(k + ".placers");
+                    List<?> items = bs.getList(k + ".items", List.of());
+                    List<BountyEntry> list = new ArrayList<>();
+                    for (int i = 0; i < items.size() && i < ids.size() && i < who.size(); i++) {
+                        if (items.get(i) instanceof ItemStack it) {
+                            list.add(new BountyEntry(UUID.fromString(ids.get(i)), who.get(i), it));
+                        }
+                    }
+                    if (!list.isEmpty()) bounties.put(target, list);
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
+        }
+
+        loadCounts(y.getConfigurationSection("stats.banned"), bansCount);
+        loadCounts(y.getConfigurationSection("stats.revived"), revivesCount);
+        ConfigurationSection ns = y.getConfigurationSection("stats.names");
+        if (ns != null) {
+            for (String k : ns.getKeys(false)) {
+                try {
+                    names.put(UUID.fromString(k), ns.getString(k, "?"));
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
+        }
+    }
+
+    private static void loadCounts(ConfigurationSection sec, Map<UUID, Integer> into) {
+        if (sec == null) return;
+        for (String k : sec.getKeys(false)) {
+            try {
+                into.put(UUID.fromString(k), sec.getInt(k));
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
     }
 
     public synchronized void save() {
@@ -154,6 +255,23 @@ public final class Data {
             y.set(p + "time", g.time());
         }
         y.set("live-blocks", new ArrayList<>(liveBlocks));
+        for (Map.Entry<UUID, Integer> en : bansCount.entrySet()) y.set("stats.banned." + en.getKey(), en.getValue());
+        for (Map.Entry<UUID, Integer> en : revivesCount.entrySet()) y.set("stats.revived." + en.getKey(), en.getValue());
+        for (Map.Entry<UUID, String> en : names.entrySet()) y.set("stats.names." + en.getKey(), en.getValue());
+        for (Map.Entry<UUID, List<BountyEntry>> en : bounties.entrySet()) {
+            String bp = "bounties." + en.getKey() + ".";
+            List<String> ids = new ArrayList<>();
+            List<String> who = new ArrayList<>();
+            List<ItemStack> items = new ArrayList<>();
+            for (BountyEntry b : en.getValue()) {
+                ids.add(b.placerId().toString());
+                who.add(b.placer());
+                items.add(b.item());
+            }
+            y.set(bp + "placer-ids", ids);
+            y.set(bp + "placers", who);
+            y.set(bp + "items", items);
+        }
         try {
             plugin.getDataFolder().mkdirs();
             y.save(file);
