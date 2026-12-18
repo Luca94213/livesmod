@@ -52,6 +52,18 @@ public final class GuiListener implements Listener {
             onListClick(e, lg, top);
             return;
         }
+        if (holder instanceof LeaderboardGui lb) {
+            onLeaderboardClick(e, lb, top);
+            return;
+        }
+        if (holder instanceof BountyListGui) {
+            e.setCancelled(true);
+            return;
+        }
+        if (holder instanceof BountySetGui bg) {
+            onBountySetClick(e, bg, top);
+            return;
+        }
         if (!(holder instanceof SlotGui sg)) return;
         if (!(e.getWhoClicked() instanceof Player p)) return;
 
@@ -96,9 +108,18 @@ public final class GuiListener implements Listener {
         Inventory top = e.getView().getTopInventory();
         InventoryHolder holder = top.getHolder();
 
-        if (holder instanceof ListGui) {
+        if (holder instanceof ListGui || holder instanceof LeaderboardGui || holder instanceof BountyListGui) {
             for (int raw : e.getRawSlots()) {
                 if (raw < top.getSize()) {
+                    e.setCancelled(true);
+                    return;
+                }
+            }
+            return;
+        }
+        if (holder instanceof BountySetGui) {
+            for (int raw : e.getRawSlots()) {
+                if (raw < top.getSize() && raw != BountySetGui.SLOT) {
                     e.setCancelled(true);
                     return;
                 }
@@ -131,7 +152,7 @@ public final class GuiListener implements Listener {
     @EventHandler
     public void onClose(InventoryCloseEvent e) {
         Inventory top = e.getView().getTopInventory();
-        if (!(top.getHolder() instanceof SlotGui)) return;
+        if (!(top.getHolder() instanceof SlotGui) && !(top.getHolder() instanceof BountySetGui)) return;
 
         ItemStack left = top.getItem(SlotGui.SLOT);
         if (left == null || left.getType().isAir()) return;
@@ -192,6 +213,7 @@ public final class GuiListener implements Listener {
         graves.removeGrave(g.owner());   // breaks the obsidian + sign
         data.banned.remove(g.owner());   // unbanned
         data.pendingRevive.add(g.owner()); // 1 life + no items on next join
+        data.addRevive(p.getUniqueId(), p.getName()); // leaderboard
         data.save();
 
         p.closeInventory();
@@ -221,6 +243,70 @@ public final class GuiListener implements Listener {
         p.sendMessage(plugin.msg("life-gained",
                 "%lives%", String.valueOf(lives + 1),
                 "%max%", String.valueOf(max)));
+    }
+
+    // ------------------------------------------------------ /bounty set
+
+    private void onBountySetClick(InventoryClickEvent e, BountySetGui bg, Inventory top) {
+        if (!(e.getWhoClicked() instanceof Player p)) return;
+        if (e.getAction() == InventoryAction.COLLECT_TO_CURSOR) {
+            e.setCancelled(true);
+            return;
+        }
+        Inventory clicked = e.getClickedInventory();
+        if (clicked == null || !clicked.equals(top)) return;   // own inventory: fine
+        if (e.getSlot() == BountySetGui.SLOT) return;          // the reward slot: any item
+
+        e.setCancelled(true);
+        if (e.getSlot() == BountySetGui.CONFIRM) {
+            Bukkit.getScheduler().runTask(plugin, () -> confirmBounty(p, bg));
+        }
+    }
+
+    private void confirmBounty(Player p, BountySetGui bg) {
+        if (!p.isOnline()) return;
+        Inventory top = p.getOpenInventory().getTopInventory();
+        if (top.getHolder() != bg) return;
+
+        ItemStack reward = top.getItem(BountySetGui.SLOT);
+        if (reward == null || reward.getType().isAir()) {
+            p.sendMessage(Component.text("Put the reward item in the slot first.", NamedTextColor.RED));
+            return;
+        }
+        if (data.banned.contains(bg.target)) {
+            p.closeInventory(); // gives the item back
+            p.sendMessage(Component.text(bg.targetName + " is already banned.", NamedTextColor.RED));
+            return;
+        }
+
+        top.setItem(BountySetGui.SLOT, null);
+        data.addBounty(bg.target, bg.targetName, new BountyEntry(p.getUniqueId(), p.getName(), reward.clone()));
+        data.save();
+
+        p.closeInventory();
+        p.sendMessage(Component.text("Bounty set on " + bg.targetName + "!", NamedTextColor.GOLD));
+    }
+
+    // ------------------------------------------------------ /leaderboards
+
+    private void onLeaderboardClick(InventoryClickEvent e, LeaderboardGui lb, Inventory top) {
+        e.setCancelled(true);
+        if (!(e.getWhoClicked() instanceof Player p)) return;
+        Inventory clicked = e.getClickedInventory();
+        if (clicked == null || !clicked.equals(top)) return;
+
+        LeaderboardGui.Mode next = null;
+        if (lb.mode == LeaderboardGui.Mode.MENU) {
+            if (e.getSlot() == LeaderboardGui.BANNED_SLOT) next = LeaderboardGui.Mode.BANNED;
+            if (e.getSlot() == LeaderboardGui.REVIVED_SLOT) next = LeaderboardGui.Mode.REVIVED;
+        } else if (e.getSlot() == LeaderboardGui.BACK_SLOT) {
+            next = LeaderboardGui.Mode.MENU;
+        }
+        if (next == null) return;
+
+        LeaderboardGui.Mode target = next;
+        Bukkit.getScheduler().runTask(plugin,
+                () -> p.openInventory(new LeaderboardGui(data, target).getInventory()));
     }
 
     // ------------------------------------------------------ /grave menu
